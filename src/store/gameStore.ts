@@ -29,6 +29,7 @@ import {
 import { computeGuidance } from '../engine/guidanceEngine';
 import { loadSaveData, persistSaveData, resetSaveData } from '../engine/storage';
 import { soundEngine } from '../audio/soundEngine';
+import { detectTouchDevice } from '../engine/touchInput';
 
 const CUSTOMER_NAMES = [
   'Maya', 'Arjun', 'Leo', 'Nora', 'Zain', 'Priya', 'Sam', 'Kira', 'Ravi', 'Elena',
@@ -289,12 +290,13 @@ export const useGameStore = create<GameStore>((set, get) => ({
       customers: [],
     });
 
+    const isTouch = detectTouchDevice();
     set({
       mode: 'free_cooking',
       selectedRecipeId: recipe.id,
       screen: 'free_cooking',
       activeStorage: null,
-      showRecipeDrawer: true,
+      showRecipeDrawer: !isTouch,
       held: null,
       stations,
       elapsedSeconds: 0,
@@ -305,7 +307,10 @@ export const useGameStore = create<GameStore>((set, get) => ({
       save: updatedSave,
       prompt: null,
     });
-    get().pushToast(`Cooking: ${recipe.name}! Click kitchen to look around.`, 'info');
+    get().pushToast(
+      isTouch ? `Cooking: ${recipe.name}!` : `Cooking: ${recipe.name}! Click kitchen to look around.`,
+      'info'
+    );
   },
 
   startRestaurantRush: () => {
@@ -317,11 +322,12 @@ export const useGameStore = create<GameStore>((set, get) => ({
     };
     persistSaveData(updatedSave);
 
+    const isTouch = detectTouchDevice();
     set({
       mode: 'restaurant_rush',
       screen: 'restaurant_rush',
       activeStorage: null,
-      showRecipeDrawer: true,
+      showRecipeDrawer: !isTouch,
       held: null,
       stations,
       elapsedSeconds: 0,

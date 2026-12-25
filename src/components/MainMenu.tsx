@@ -1,7 +1,18 @@
 import React from 'react';
-import { BookOpen, ChefHat, Flame, HelpCircle, Play, Settings, UtensilsCrossed } from 'lucide-react';
+import {
+  BookOpen,
+  ChefHat,
+  Flame,
+  HelpCircle,
+  Maximize2,
+  Minimize2,
+  Play,
+  Settings,
+  UtensilsCrossed,
+} from 'lucide-react';
 import { useGameStore } from '../store/gameStore';
 import { RECIPES } from '../data/recipes';
+import { toggleImmersiveFullscreen, useViewportState } from '../engine/fullscreen';
 
 export const MainMenu: React.FC = () => {
   const openCookbook = useGameStore((s) => s.openCookbook);
@@ -9,6 +20,7 @@ export const MainMenu: React.FC = () => {
   const openSettings = useGameStore((s) => s.openSettings);
   const openHowToPlay = useGameStore((s) => s.openHowToPlay);
   const save = useGameStore((s) => s.save);
+  const viewport = useViewportState();
 
   return (
     <div className="menu-overlay">
@@ -62,6 +74,14 @@ export const MainMenu: React.FC = () => {
               data-testid="btn-settings"
             >
               <Settings size={16} /> SETTINGS
+            </button>
+            <button
+              className={`btn btn-sm ${viewport.isFullscreen ? 'btn-dark' : 'btn-cream'}`}
+              onClick={() => void toggleImmersiveFullscreen()}
+              data-testid="btn-fullscreen-menu"
+            >
+              {viewport.isFullscreen ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+              {viewport.isFullscreen ? 'EXIT FULL' : 'FULLSCREEN'}
             </button>
           </div>
         </div>

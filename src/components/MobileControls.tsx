@@ -1,14 +1,17 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowUp, Flame, Hand, ListChecks, Power } from 'lucide-react';
+import { ArrowUp, Flame, Hand, ListChecks, PackageOpen, Power } from 'lucide-react';
 import { useGameStore } from '../store/gameStore';
 import { detectTouchDevice, mobileInput } from '../engine/touchInput';
 import { INTERACTABLES } from '../scene/kitchenLayout';
+import { getIngredient } from '../data/ingredients';
 
 export const MobileControls: React.FC = () => {
   const modePref = useGameStore((s) => s.save.settings.mobileControls);
   const activeStorage = useGameStore((s) => s.activeStorage);
   const prompt = useGameStore((s) => s.prompt);
+  const held = useGameStore((s) => s.held);
   const stations = useGameStore((s) => s.stations);
+  const showRecipeDrawer = useGameStore((s) => s.showRecipeDrawer);
   const interactStation = useGameStore((s) => s.interactStation);
   const interactCustomer = useGameStore((s) => s.interactCustomer);
   const toggleStationPower = useGameStore((s) => s.toggleStationPower);
@@ -24,7 +27,11 @@ export const MobileControls: React.FC = () => {
   useEffect(() => {
     const onResize = () => setIsTouch(detectTouchDevice());
     window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
+    window.addEventListener('orientationchange', onResize);
+    return () => {
+      window.removeEventListener('resize', onResize);
+      window.removeEventListener('orientationchange', onResize);
+    };
   }, []);
 
   const enabled = modePref === 'on' || (modePref === 'auto' && isTouch);
@@ -133,7 +140,6 @@ export const MobileControls: React.FC = () => {
     targetStation?.type === 'pot' ||
     targetStation?.type === 'oven';
 
-  // Friendly short verb for the big thumb button
   const actionVerb = prompt
     ? prompt.action.includes('Chop')
       ? 'CHOP'
@@ -158,16 +164,17 @@ export const MobileControls: React.FC = () => {
 
   return (
     <div className="mobile-controls-layer">
-      {/* Right-side invisible touch-to-look drag pad */}
+      {/* Right-side touch-to-look drag pad (simultaneous with left-thumb joystick) */}
       <div
         className="mobile-look-pad"
         onTouchStart={onLookStart}
         onTouchMove={onLookMove}
         onTouchEnd={onLookEnd}
         onTouchCancel={onLookEnd}
+        data-testid="mobile-look-pad"
       />
 
-      {/* Left virtual analog joystick */}
+      {/* Bottom-left virtual analog joystick */}
       <div
         ref={joyBaseRef}
         className="mobile-joystick"
@@ -175,6 +182,7 @@ export const MobileControls: React.FC = () => {
         onTouchMove={onJoyMove}
         onTouchEnd={onJoyEnd}
         onTouchCancel={onJoyEnd}
+        data-testid="mobile-joystick"
       >
         <div
           className="mobile-joystick-knob"
@@ -184,16 +192,60 @@ export const MobileControls: React.FC = () => {
         />
       </div>
 
-      {/* Right thumb action buttons */}
+      {/* Bottom-center compact inventory & held item access */}
+      <div className="mobile-inventory-bar">
+        <button
+          className={`mobile-inventory-btn ${held ? 'has-item' : ''} ${showRecipeDrawer ? 'drawer-open' : ''}`}
+          onClick={toggleRecipeDrawer}
+          aria-label="Toggle Ingredients & Inventory"
+          data-testid="mobile-inventory-btn"
+        >
+          {held ? (
+            <>
+              <span className="inv-emoji">
+                {held.kind === 'ingredient' && held.item ? getIngredient(held.item.id).emoji : '🍽️'}
+              </span>
+              <span className="inv-label">
+                {held.kind === 'ingredient' && held.item
+                  ? `${held.item.name} (${held.item.state})`
+                  : held.label}
+              </span>
+            </>
+          ) : (
+            <>
+              <PackageOpen size={16} />
+              <span className="inv-label">Empty Hands</span>
+            </>
+          )}
+          <span className="inv-drawer-chip">
+            <ListChecks size={14} />
+          </span>
+        </button>
+      </div>
+
+      {/* Bottom-right thumb action buttons */}
       <div className="mobile-actions">
         <div className="mobile-mini-row">
-          <button
-            className="mobile-mini-btn"
-            onClick={toggleRecipeDrawer}
-            aria-label="Toggle Steps"
-          >
-            <ListChecks size={18} />
-          </button>
+          {isHeatStation && tid && (
+            <>
+              <button
+                className={`mobile-mini-btn ${targetStation?.isOn ? 'hot' : ''}`}
+                onClick={() => toggleStationPower(tid)}
+                aria-label="Power"
+                data-testid="mobile-power-btn"
+              >
+                <Power size={18} />
+              </button>
+              <button
+                className="mobile-mini-btn amber"
+                onClick={() => cycleStationHeat(tid)}
+                aria-label="Heat"
+                data-testid="mobile-heat-btn"
+              >
+                <Flame size={18} />
+              </button>
+            </>
+          )}
           <button
             className="mobile-mini-btn"
             onTouchStart={(e) => {
@@ -204,36 +256,18 @@ export const MobileControls: React.FC = () => {
               mobileInput.jumpRequested = true;
             }}
             aria-label="Jump"
+            data-testid="mobile-jump-btn"
           >
             <ArrowUp size={18} />
           </button>
         </div>
-
-        {isHeatStation && tid && (
-          <div className="mobile-mini-row">
-            <button
-              className={`mobile-mini-btn ${targetStation?.isOn ? 'hot' : ''}`}
-              onClick={() => toggleStationPower(tid)}
-              aria-label="Power"
-            >
-              <Power size={18} />
-            </button>
-            <button
-              className="mobile-mini-btn amber"
-              onClick={() => cycleStationHeat(tid)}
-              aria-label="Heat"
-            >
-              <Flame size={18} />
-            </button>
-          </div>
-        )}
 
         <button
           className={`mobile-interact-btn ${prompt ? 'active' : ''}`}
           onClick={handlePrimaryAction}
           data-testid="mobile-interact-btn"
         >
-          <Hand size={24} />
+          <Hand size={22} />
           <span>{actionVerb}</span>
         </button>
       </div>

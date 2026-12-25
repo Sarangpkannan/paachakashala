@@ -3,6 +3,8 @@ import {
   BookOpen,
   HelpCircle,
   Home,
+  Maximize2,
+  Minimize2,
   Play,
   RotateCcw,
   Settings,
@@ -16,6 +18,7 @@ import {
 import { useGameStore } from '../store/gameStore';
 import { formatTime } from '../engine/recipeEngine';
 import { DishShowcase3D } from './DishShowcase3D';
+import { toggleImmersiveFullscreen, useViewportState } from '../engine/fullscreen';
 
 export const PauseOverlay: React.FC = () => {
   const mode = useGameStore((s) => s.mode);
@@ -25,6 +28,7 @@ export const PauseOverlay: React.FC = () => {
   const openSettings = useGameStore((s) => s.openSettings);
   const returnToMenu = useGameStore((s) => s.returnToMenu);
   const endRushShift = useGameStore((s) => s.endRushShift);
+  const viewport = useViewportState();
 
   return (
     <div className="modal-backdrop">
@@ -47,6 +51,14 @@ export const PauseOverlay: React.FC = () => {
               END SHIFT &amp; VIEW REPORT
             </button>
           )}
+          <button
+            className="btn btn-cream"
+            onClick={() => void toggleImmersiveFullscreen()}
+            data-testid="btn-fullscreen-pause"
+          >
+            {viewport.isFullscreen ? <Minimize2 size={18} /> : <Maximize2 size={18} />}
+            {viewport.isFullscreen ? 'EXIT FULLSCREEN' : 'ENTER FULLSCREEN'}
+          </button>
           <button className="btn btn-cream" onClick={openSettings}>
             <Settings size={18} /> SETTINGS
           </button>
@@ -237,6 +249,7 @@ export const SettingsOverlay: React.FC = () => {
   const resetAllProgress = useGameStore((s) => s.resetAllProgress);
   const previousScreen = useGameStore((s) => s.previousScreen);
   const setScreen = useGameStore((s) => s.setScreen);
+  const viewport = useViewportState();
 
   const goBack = () => {
     setScreen(previousScreen === 'settings' ? 'menu' : previousScreen);
@@ -254,6 +267,18 @@ export const SettingsOverlay: React.FC = () => {
           </button>
         </div>
         <div className="modal-body">
+          <div className="setting-row">
+            <span>Fullscreen Mode</span>
+            <button
+              className={`btn btn-sm ${viewport.isFullscreen ? 'btn-dark' : 'btn-coral'}`}
+              onClick={() => void toggleImmersiveFullscreen()}
+              data-testid="btn-fullscreen-settings"
+            >
+              {viewport.isFullscreen ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+              {viewport.isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'}
+            </button>
+          </div>
+
           <div className="setting-row">
             <span>Sound</span>
             <button

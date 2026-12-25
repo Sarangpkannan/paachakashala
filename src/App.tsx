@@ -12,6 +12,7 @@ import {
   RushResultOverlay,
   SettingsOverlay,
 } from './components/Overlays';
+import { useViewportState } from './engine/fullscreen';
 
 class SceneErrorBoundary extends React.Component<
   { children: React.ReactNode },
@@ -59,9 +60,15 @@ class SceneErrorBoundary extends React.Component<
 export const App: React.FC = () => {
   const screen = useGameStore((s) => s.screen);
   const isPlaying = screen === 'free_cooking' || screen === 'restaurant_rush';
+  const viewport = useViewportState();
 
   return (
-    <div className="app-root">
+    <div
+      className={`app-root ${viewport.isFullscreen ? 'is-fullscreen' : ''}`}
+      data-device={viewport.deviceClass}
+      data-orientation={viewport.orientation}
+      data-touch={viewport.isTouch ? 'true' : 'false'}
+    >
       <div className="canvas-layer">
         <SceneErrorBoundary>
           <KitchenScene />

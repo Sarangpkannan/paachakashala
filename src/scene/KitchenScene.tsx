@@ -21,23 +21,103 @@ import { HEAT_COLOR } from '../engine/recipeEngine';
 import { mobileInput } from '../engine/touchInput';
 import { getTextureLibrary } from './textures';
 
-const KitchenLabel: React.FC<{ pos: [number, number, number]; text: string; color?: string }> = ({
-  pos,
-  text,
-  color = '#2c1e16',
-}) => (
-  <Text
-    position={pos}
-    fontSize={0.18}
-    color={color}
-    anchorX="center"
-    anchorY="middle"
-    outlineWidth={0.015}
-    outlineColor="#fffaf0"
-  >
-    {text}
-  </Text>
-);
+const KitchenLabel: React.FC<{
+  pos: [number, number, number];
+  text: string;
+  color?: string;
+  stationId?: string | string[];
+}> = ({ pos, text, color = '#2c1e16', stationId }) => {
+  const groupRef = useRef<THREE.Group>(null);
+  const textRef = useRef<any>(null);
+  const worldPos = useMemo(() => new THREE.Vector3(), []);
+  const camDir = useMemo(() => new THREE.Vector3(), []);
+  const toLabel = useMemo(() => new THREE.Vector3(), []);
+
+  const matchIds = useMemo(
+    () => (Array.isArray(stationId) ? stationId : stationId ? [stationId] : []),
+    [stationId]
+  );
+
+  useFrame(({ camera }) => {
+    const grp = groupRef.current;
+    if (!grp) return;
+
+    const st = useGameStore.getState();
+    const playing = st.screen === 'free_cooking' || st.screen === 'restaurant_rush';
+    if (!playing || st.activeStorage) {
+      grp.visible = false;
+      return;
+    }
+
+    grp.getWorldPosition(worldPos);
+    const dist = camera.position.distanceTo(worldPos);
+    const isGuided = Boolean(st.guidance && matchIds.includes(st.guidance.targetId));
+    const isTargeted = Boolean(st.prompt && matchIds.includes(st.prompt.stationId));
+    const isRelevant = isGuided || isTargeted;
+
+    const maxDist = isRelevant ? 8.5 : 4.2;
+    const minDist = 0.72;
+    if (dist > maxDist || dist < minDist) {
+      grp.visible = false;
+      return;
+    }
+
+    // Hide labels behind or far off-axis from the camera to prevent clutter
+    camera.getWorldDirection(camDir);
+    toLabel.subVectors(worldPos, camera.position).normalize();
+    const dot = camDir.dot(toLabel);
+    if (dot < (isRelevant ? 0.25 : 0.52)) {
+      grp.visible = false;
+      return;
+    }
+
+    grp.visible = true;
+    grp.quaternion.copy(camera.quaternion);
+
+    const scale = isRelevant ? 1.0 : 0.78;
+    grp.scale.setScalar(scale);
+
+    if (textRef.current) {
+      textRef.current.color = isTargeted ? '#ffd04d' : isGuided ? '#22c55e' : color;
+      textRef.current.fillOpacity = isRelevant ? 0.98 : Math.max(0.28, Math.min(0.75, 1 - (dist - 1.6) / 3.0));
+    }
+  });
+
+  return (
+    <group ref={groupRef} position={pos}>
+      <Text
+        ref={textRef}
+        fontSize={0.115}
+        color={color}
+        anchorX="center"
+        anchorY="middle"
+        outlineWidth={0.012}
+        outlineColor="#fffaf0"
+      >
+        {text}
+      </Text>
+    </group>
+  );
+};
+
+/**
+ * Keeps Three.js PerspectiveCamera aspect & FOV cleanly tuned across
+ * fullscreen transitions, orientation changes, and portrait/landscape viewports.
+ */
+const CameraViewportSync: React.FC = () => {
+  const { camera, size } = useThree();
+
+  useEffect(() => {
+    const cam = camera as THREE.PerspectiveCamera;
+    if (!cam.isPerspectiveCamera || size.height <= 0) return;
+    const aspect = size.width / size.height;
+    cam.aspect = aspect;
+    cam.fov = aspect < 0.85 ? 72 : aspect > 2.05 ? 58 : 62;
+    cam.updateProjectionMatrix();
+  }, [camera, size.width, size.height]);
+
+  return null;
+};
 
 /**
  * First-person controller, raycast interaction targeter, simulation ticker,
@@ -359,10 +439,10 @@ const PlayerAndSimulationRig: React.FC = () => {
         const dx = sx - 0.5;
         const dy = sy - 0.5;
         const angleDeg = (Math.atan2(dy, dx) * 180) / Math.PI;
-        // Clamp to screen edge oval cleanly
-        const margin = 0.09;
-        const clampedX = Math.max(margin, Math.min(1 - margin, sx));
-        const clampedY = Math.max(0.18, Math.min(0.82, sy));
+        // Clamp to screen edge cleanly with safe margin for pill width
+        const marginX = window.innerWidth < 640 ? 0.17 : 0.1;
+        const clampedX = Math.max(marginX, Math.min(1 - marginX, sx));
+        const clampedY = Math.max(0.22, Math.min(0.8, sy));
         st.setOffscreenIndicator({
           visible: true,
           onScreen,
@@ -679,7 +759,7 @@ const KitchenWorld: React.FC = () => {
           <boxGeometry args={[0.07, 0.48, 0.06]} />
           <meshStandardMaterial color="#e2e8f0" metalness={0.7} roughness={0.25} />
         </mesh>
-        <KitchenLabel pos={[0.55, 1.48, 0]} text="FRIDGE" color="#1d7a6e" />
+        <KitchenLabel pos={[0.55, 1.48, 0]} text="FRIDGE" color="#1d7a6e" stationId="fridge" />
       </group>
 
       {/* Vegetable Basket Station */}
@@ -709,7 +789,7 @@ const KitchenWorld: React.FC = () => {
           <sphereGeometry args={[0.12, 10, 10]} />
           <meshStandardMaterial color="#ffe135" />
         </mesh>
-        <KitchenLabel pos={[0.55, 1.05, 0]} text="VEGGIES" color="#2d7a2d" />
+        <KitchenLabel pos={[0.55, 1.05, 0]} text="VEGGIES" color="#2d7a2d" stationId="veg_basket" />
       </group>
 
       {/* Dry Pantry Shelves */}
@@ -737,7 +817,7 @@ const KitchenWorld: React.FC = () => {
           <boxGeometry args={[0.24, 0.28, 0.24]} />
           <meshStandardMaterial color="#f0c954" />
         </mesh>
-        <KitchenLabel pos={[0.55, 1.25, 0]} text="PANTRY" color="#8d4e1f" />
+        <KitchenLabel pos={[0.55, 1.25, 0]} text="PANTRY" color="#8d4e1f" stationId="pantry" />
       </group>
 
       {/* ======= BACK WALL COUNTER LINE (Veined Marble Countertop) ======= */}
@@ -780,7 +860,7 @@ const KitchenWorld: React.FC = () => {
           <meshStandardMaterial color="#70d6ff" transparent opacity={0.75} />
         </mesh>
         {stations.sink.item && <IngredientMesh item={stations.sink.item} position={[0, 0.03, 0.05]} />}
-        <KitchenLabel pos={[0, 0.68, -0.2]} text="SINK (WASH)" color="#2563eb" />
+        <KitchenLabel pos={[0, 0.62, -0.2]} text="SINK" color="#2563eb" stationId="sink" />
       </group>
 
       {/* --- CHOPPING BOARD (Honey-Oak Butcher Block + Chop Burst Particles) --- */}
@@ -811,7 +891,7 @@ const KitchenWorld: React.FC = () => {
           tick={chopAnimTick}
           color={stations.chop.item ? getIngredient(stations.chop.item.id).color : '#68c754'}
         />
-        <KitchenLabel pos={[0, 0.62, -0.2]} text="CHOP" color="#92400e" />
+        <KitchenLabel pos={[0, 0.56, -0.2]} text="CHOP" color="#92400e" stationId="chop" />
       </group>
 
       {/* --- GAS STOVE TOP (Brushed Stainless Range + Warm Under-Hood Light) --- */}
@@ -925,7 +1005,12 @@ const KitchenWorld: React.FC = () => {
           </group>
         );
       })}
-      <KitchenLabel pos={[1.9, 1.72, -4.55]} text="STOVE (PANS & POTS)" color="#c2410c" />
+      <KitchenLabel
+        pos={[1.9, 1.68, -4.55]}
+        text="STOVE"
+        color="#c2410c"
+        stationId={['pan_1', 'pan_2', 'pot_1', 'pot_2']}
+      />
 
       {/* --- BAKING OVEN --- */}
       <group position={[4.38, 0.55, -4.32]}>
@@ -951,7 +1036,7 @@ const KitchenWorld: React.FC = () => {
           active={!!(stations.oven.isOn && stations.oven.item)}
           dark={stations.oven.item?.state === 'burnt'}
         />
-        <KitchenLabel pos={[0, 1.15, -0.25]} text="OVEN" color="#b91c1c" />
+        <KitchenLabel pos={[0, 1.12, -0.25]} text="OVEN" color="#b91c1c" stationId="oven" />
       </group>
 
       {/* ======= RIGHT WALL: MIXING, BLENDER, TRASH ======= */}
@@ -977,7 +1062,7 @@ const KitchenWorld: React.FC = () => {
           </mesh>
         </group>
         {stations.mixing.item && <IngredientMesh item={stations.mixing.item} position={[0, 0.18, 0]} scale={0.78} />}
-        <KitchenLabel pos={[-0.2, 0.72, 0]} text="MIX" color="#4338ca" />
+        <KitchenLabel pos={[-0.2, 0.68, 0]} text="MIX" color="#4338ca" stationId="mixing" />
       </group>
 
       {/* Drink Blender Station */}
@@ -995,7 +1080,7 @@ const KitchenWorld: React.FC = () => {
           <meshStandardMaterial color="#cbd5e1" metalness={0.85} roughness={0.2} />
         </mesh>
         {stations.blender.item && <IngredientMesh item={stations.blender.item} position={[0, 0.26, 0]} scale={0.68} />}
-        <KitchenLabel pos={[-0.2, 0.8, 0]} text="BLENDER" color="#be123c" />
+        <KitchenLabel pos={[-0.2, 0.76, 0]} text="BLENDER" color="#be123c" stationId="blender" />
       </group>
 
       {/* Trash Bin */}
@@ -1008,7 +1093,7 @@ const KitchenWorld: React.FC = () => {
           <cylinderGeometry args={[0.3, 0.3, 0.05, 16]} />
           <meshStandardMaterial color="#334155" />
         </mesh>
-        <KitchenLabel pos={[-0.1, 0.72, 0]} text="TRASH" color="#334155" />
+        <KitchenLabel pos={[-0.1, 0.68, 0]} text="TRASH" color="#334155" stationId="trash" />
       </group>
 
       {/* ======= CENTER PLATING & ASSEMBLY ISLAND (Butcher Block Oak) ======= */}
@@ -1036,7 +1121,7 @@ const KitchenWorld: React.FC = () => {
             items={stations.plate_1.items}
             vessel={activeRecipe?.vessel ?? stations.plate_1.vessel ?? 'plate'}
           />
-          <KitchenLabel pos={[0, 0.42, 0]} text="PLATE 1" color="#0f766e" />
+          <KitchenLabel pos={[0, 0.34, 0]} text="PLATE 1" color="#0f766e" stationId="plate_1" />
         </group>
 
         {/* Plate 2 */}
@@ -1045,7 +1130,7 @@ const KitchenWorld: React.FC = () => {
             items={stations.plate_2.items}
             vessel={activeRecipe?.vessel ?? stations.plate_2.vessel ?? 'plate'}
           />
-          <KitchenLabel pos={[0, 0.42, 0]} text="PLATE 2" color="#0f766e" />
+          <KitchenLabel pos={[0, 0.34, 0]} text="PLATE 2" color="#0f766e" stationId="plate_2" />
         </group>
 
         {/* Serve Bell */}
@@ -1062,7 +1147,7 @@ const KitchenWorld: React.FC = () => {
             <cylinderGeometry args={[0.025, 0.025, 0.04, 10]} />
             <meshStandardMaterial color="#ffffff" />
           </mesh>
-          <KitchenLabel pos={[0, 0.42, 0]} text="SERVE" color="#b45309" />
+          <KitchenLabel pos={[0, 0.34, 0]} text="SERVE" color="#b45309" stationId="serve_bell" />
         </group>
       </group>
 
@@ -1229,6 +1314,7 @@ export const KitchenScene: React.FC = () => {
 
       <KitchenWorld />
       <PlayerAndSimulationRig />
+      <CameraViewportSync />
     </Canvas>
   );
 };
